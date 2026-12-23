@@ -10,6 +10,36 @@ let Items =
       | FromStep : { step : Text, at : Text, key : Text }
       >
 
+-- What a Gate requires of one earlier step of the same playbook. ExitZero,
+-- StdoutEmpty, OutputLacks and NoNewLines read a Tool, Probe, ToolIn or
+-- ProbeIn step; ChangesWithin reads a CodingAgent step. Each passes only when
+-- it is shown to hold: a missing result, an output cut at its limit (256 KiB a
+-- stream) and an incomplete change list all fail it. Every text here is
+-- literal, never a template or a pattern.
+--
+--   ExitZero       the step's command exited 0
+--   StdoutEmpty    it exited 0 and its standard output is blank
+--   OutputLacks    it exited 0 and neither stream holds any of these texts
+--   NoNewLines     both probes exited 0, and every line of either stream that
+--                  holds `marker` (every nonblank line when it is empty) is
+--                  also a line of the earlier step `baseline`, compared
+--                  without surrounding whitespace
+--   ChangesWithin  every changed path is one of these files, or is below one
+--                  of these directories, which end with "/"; nothing changed
+--                  passes
+let Expectation =
+      < ExitZero
+      | StdoutEmpty
+      | OutputLacks : List Text
+      | NoNewLines : { baseline : Text, marker : Text }
+      | ChangesWithin : List Text
+      >
+
+let Check = { label : Text, step : Text, expect : Expectation }
+
+-- When a Gate asks the operator: only when a check fails, or always.
+let Ask = < OnFailure | Always >
+
 let Step =
       < CodingAgent :
           { id : Text
@@ -37,6 +67,7 @@ let Step =
           , workspace : Text
           }
       | Approval : { id : Text, prompt : Text }
+      | Gate : { id : Text, prompt : Text, checks : List Check, ask : Ask }
       | ForEach : { id : Text, items : Items, item : Text, playbook : Text }
       | RunPlaybook : { id : Text, playbook : Text }
       | Reflect : { id : Text, prompt : Text, workspace : Text }
@@ -54,4 +85,20 @@ let codingAgent =
 
 let approval = \(id : Text) -> \(prompt : Text) -> Step.Approval { id, prompt }
 
-in  { Items, Step, Playbook, Bundle, codingAgent, approval }
+let gate =
+      \(id : Text) ->
+      \(prompt : Text) ->
+      \(checks : List Check) ->
+        Step.Gate { id, prompt, checks, ask = Ask.OnFailure }
+
+in  { Items
+    , Expectation
+    , Check
+    , Ask
+    , Step
+    , Playbook
+    , Bundle
+    , codingAgent
+    , approval
+    , gate
+    }
